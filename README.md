@@ -56,6 +56,8 @@ Requires Java 21.
 ```sh
 ./gradlew build        # jar in build/libs/
 ./gradlew runClient    # launch a dev client
+./gradlew runServer    # launch a dev server (accept the EULA in run/eula.txt first)
+./gradlew runClient -PquickPlay=localhost   # launch and join that server
 ```
 
 Put `build/libs/comet-<version>.jar` in the `mods` folder of a NeoForge 21.1.x instance.
