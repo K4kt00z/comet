@@ -37,7 +37,9 @@ public class ClientEvents {
         // Pressing the prefix key opens chat pre-filled with the prefix, like vanilla '/'.
         String prefix = CommandManager.getPrefix();
         if (prefix.length() == 1 && event.getKey() == GLFW.GLFW_KEY_PERIOD && prefix.equals(".")) {
-            mc.setScreen(new net.minecraft.client.gui.screens.ChatScreen(prefix));
+            // Defer to the next tick, like vanilla's '/', so the same keystroke's
+            // char event doesn't get typed into the new chat box as well.
+            mc.tell(() -> mc.setScreen(new net.minecraft.client.gui.screens.ChatScreen(prefix)));
             return;
         }
         CometClient.get().modules().onKey(event.getKey());

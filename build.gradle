@@ -26,7 +26,15 @@ neoForge {
     runs {
         client {
             client()
+            // ./gradlew runClient -PquickPlay=localhost joins a server straight away
+            if (project.hasProperty('quickPlay')) {
+                programArguments.addAll('--quickPlayMultiplayer', project.property('quickPlay').toString())
+            }
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+        server {
+            server()
+            programArgument '--nogui'
         }
         configureEach {
             systemProperty 'forge.logging.markers', 'REGISTRIES'
