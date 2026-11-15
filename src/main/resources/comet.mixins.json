@@ -1,0 +1,21 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.comet.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ConnectionMixin",
+    "MinecraftMixin",
+    "BlockMixin",
+    "GameRendererMixin",
+    "PlayerMixin",
+    "TimerMixin",
+    "ServerboundMovePlayerPacketAccessor",
+    "ClientboundSetEntityMotionPacketAccessor",
+    "ClientboundExplodePacketAccessor",
+    "ChatScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

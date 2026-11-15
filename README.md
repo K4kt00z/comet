@@ -1,0 +1,100 @@
+# Comet Client
+
+A client-side utility mod for **NeoForge 1.21.1**, inspired by the feature set of
+utility clients such as Meteor Client (which targets Fabric). Comet is an independent
+implementation written from scratch for NeoForge. It is not affiliated with the
+Meteor project and contains none of its code or assets.
+
+> Many servers forbid modules like Kill Aura, Flight or XRay. Use them in
+> singleplayer, on your own servers, or where the rules allow them.
+
+## Features
+
+- **45 modules** in six categories, each with its own settings
+- **Click GUI** (right shift by default): drag panels, left-click to toggle,
+  right-click to expand settings, type to search, bind keys inline
+- **HUD**: watermark, module list (rainbow, accent or category colours), FPS, ping,
+  server TPS, speed, coordinates with nether/overworld conversion, facing, armor
+- **Commands** with a `.` prefix and tab completion in chat
+- **Profiles**: everything is saved to `.minecraft/comet/<profile>.json`
+- **Friends**: combat modules ignore friends, and ESP/Nametags colour them
+
+### Modules
+
+| Category | Modules |
+|---|---|
+| Combat | Kill Aura, Trigger Bot, Criticals, Velocity, Auto Totem, Auto Armor, Auto Log |
+| Movement | Sprint, Flight, Speed, Step, No Fall, Spider, Air Jump, Jesus, Safe Walk, Parkour, Auto Walk, Inventory Move, Blink, Elytra Boost |
+| Player | Fast Place, Fast Break, Auto Tool, Auto Respawn, Auto Eat, Auto Fish, Chest Stealer, Middle Click Friend |
+| Render | Fullbright, ESP (box/filled/glow), Storage ESP, Tracers, XRay, Nametags, Zoom, No Render, Breadcrumbs, HUD, Click GUI |
+| World | Timer, Nuker, Scaffold |
+| Misc | Auto Reconnect, Anti AFK |
+
+### Commands
+
+| Command | Description |
+|---|---|
+| `.help [command]` | List commands |
+| `.toggle <module> [on\|off]` / `.<module>` | Toggle a module |
+| `.bind <module> <key\|none>` | Bind a key (`r`, `rshift`, `f6`...) |
+| `.set <module> [setting] [value\|reset]` | View or change settings |
+| `.modules` | List modules by category |
+| `.friend <add\|remove\|list\|clear> [name]` | Manage friends |
+| `.config <save\|load\|list\|folder> [name]` | Config profiles |
+| `.prefix <prefix>` | Change the command prefix |
+| `.vclip <n>` / `.hclip <n>` | Teleport vertically or forwards |
+| `.drawn <module>` | Hide or show a module in the HUD list |
+| `.reset <module>` | Reset a module's settings |
+| `.panic` | Disable every module |
+| `.say <msg>` | Send a message that starts with the prefix |
+| `.server`, `.coords`, `.dismount`, `.gui` | Utilities |
+
+## Building
+
+Requires Java 21.
+
+```sh
+./gradlew build        # jar in build/libs/
+./gradlew runClient    # launch a dev client
+```
+
+Put `build/libs/comet-<version>.jar` in the `mods` folder of a NeoForge 21.1.x instance.
+
+## Project layout
+
+```
+src/main/java/dev/comet/client/
+├── CometClient.java        mod entry point
+├── ClientEvents.java       ticking, keybinds, chat command interception
+├── module/                 Module base class, categories, manager
+│   └── modules/<category>/ the modules
+├── setting/                bool, number, enum, colour and string settings
+├── command/                command system and commands
+├── gui/                    click GUI and HUD
+├── config/                 JSON profiles and friends
+├── event/                  PacketEvent (send/receive, cancellable)
+├── mixin/                  hooks into vanilla code
+└── util/                   render, inventory, player, chat helpers
+```
+
+### Writing a module
+
+```java
+public class MyModule extends Module {
+    private final NumberSetting speed = number("Speed", "How fast.", 1, 0, 5, 0.1);
+
+    public MyModule() { super("My Module", "Does something.", Category.MISC); }
+
+    @Override
+    public void onTick() { /* runs every tick while enabled */ }
+
+    @SubscribeEvent // registered on the NeoForge bus only while the module is enabled
+    public void onPacket(PacketEvent.Receive event) { }
+}
+```
+
+Then register it in `ModuleManager#init`.
+
+## License
+
+GPL-3.0-only
