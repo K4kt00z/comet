@@ -5,7 +5,7 @@ utility clients such as Meteor Client (which targets Fabric). Comet is an indepe
 implementation written from scratch for NeoForge. It is not affiliated with the
 Meteor project and contains none of its code or assets.
 
-> Many servers forbid modules like Kill Aura, Flight or XRay. Use them in
+> Many servers forbid modules like Kill Aura, Flight or XRay or they can ban mods alltogether. Use them in
 > singleplayer, on your own servers, or where the rules allow them.
 
 ## Features
