@@ -48,6 +48,8 @@ public class ModuleManager {
         add(new AutoFish());
         add(new ChestStealer());
         add(new MiddleClickFriend());
+        add(new Reach());
+        add(new GhostHand());
 
         // Render
         add(new Fullbright());

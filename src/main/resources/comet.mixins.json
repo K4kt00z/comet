@@ -13,7 +13,8 @@
     "ServerboundMovePlayerPacketAccessor",
     "ClientboundSetEntityMotionPacketAccessor",
     "ClientboundExplodePacketAccessor",
-    "ChatScreenMixin"
+    "ChatScreenMixin",
+    "BlockOcclusionCacheMixin"
   ],
   "injectors": {
     "defaultRequire": 1
