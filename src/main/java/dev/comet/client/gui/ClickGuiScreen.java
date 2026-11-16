@@ -46,6 +46,11 @@ public class ClickGuiScreen extends Screen {
     private String search = "";
     private String tooltip;
 
+    /** Factor from GUI-scaled screen coordinates to the click GUI's own coordinates. */
+    private float factor = 1;
+    /** Screen size in the click GUI's own coordinates. */
+    private int vw, vh;
+
     /** A slider currently being dragged. */
     private record Slider(int x, int w, java.util.function.DoubleConsumer setter) {
         void update(double mouseX) { setter.accept(Mth.clamp((mouseX - x) / w, 0, 1)); }
@@ -62,6 +67,33 @@ public class ClickGuiScreen extends Screen {
 
     public boolean isTyping() { return editing != null || binding != null; }
 
+    /**
+     * The click GUI draws at its own scale so it stays usable at large Minecraft GUI
+     * scales. Scale 0 picks the largest half step that fits every panel side by side.
+     */
+    private void updateScale() {
+        var window = minecraft.getWindow();
+        double target = ClickGuiModule.INSTANCE.scale.get();
+        if (target <= 0) {
+            int needed = 10 + PANELS.size() * (PANEL_W + 8);
+            target = Math.floor(window.getWidth() / (double) needed * 2) / 2;
+            target = Mth.clamp(target, 1, window.getGuiScale());
+        }
+        factor = (float) (target / window.getGuiScale());
+        vw = (int) (width / factor);
+        vh = (int) (height / factor);
+    }
+
+    @Override
+    protected void init() {
+        updateScale();
+        // Pull panels back on screen if the window or scale shrank since they were placed.
+        for (Panel p : PANELS.values()) {
+            p.x = Mth.clamp(p.x, 0, Math.max(0, vw - PANEL_W));
+            p.y = Mth.clamp(p.y, 0, Math.max(0, vh - HEADER_H));
+        }
+    }
+
     private int accent() { return ClickGuiModule.INSTANCE.accent.get(); }
 
     @Override
@@ -77,6 +109,11 @@ public class ClickGuiScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         renderBackground(g, mouseX, mouseY, partialTick);
+        if (activeSlider == null) updateScale(); // don't rescale under a slider mid-drag
+        g.pose().pushPose();
+        g.pose().scale(factor, factor, 1);
+        mouseX = (int) (mouseX / factor);
+        mouseY = (int) (mouseY / factor);
         tooltip = null;
         if (activeSlider != null) activeSlider.update(mouseX);
 
@@ -84,17 +121,18 @@ public class ClickGuiScreen extends Screen {
 
         Font f = font;
         String s = search.isEmpty() ? "Type to search modules" : "Search: " + search + "_";
-        g.drawString(f, s, width / 2 - f.width(s) / 2, 6, search.isEmpty() ? 0xFF808080 : 0xFFFFFFFF, true);
+        g.drawString(f, s, vw / 2 - f.width(s) / 2, 6, search.isEmpty() ? 0xFF808080 : 0xFFFFFFFF, true);
 
         if (binding != null) {
             String msg = "Press a key to bind " + binding.getName() + " (Esc/Del to unbind)";
-            g.drawString(f, msg, width / 2 - f.width(msg) / 2, height - 30, 0xFFFFFF55, true);
+            g.drawString(f, msg, vw / 2 - f.width(msg) / 2, vh - 30, 0xFFFFFF55, true);
         }
         if (tooltip != null && !tooltip.isEmpty()) {
             int tw = f.width(tooltip);
             g.fill(mouseX + 8, mouseY - 2, mouseX + 14 + tw, mouseY + 11, 0xE0101010);
             g.drawString(f, tooltip, mouseX + 11, mouseY, 0xFFDDDDDD, false);
         }
+        g.pose().popPose();
     }
 
     private List<Module> visibleModules(Category c) {
@@ -200,7 +238,8 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        int mx = (int) mouseX, my = (int) mouseY;
+        updateScale();
+        int mx = (int) (mouseX / factor), my = (int) (mouseY / factor);
         editing = null;
         if (binding != null) {
             // mouse buttons cancel binding
@@ -288,8 +327,8 @@ public class ClickGuiScreen extends Screen {
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (dragging != null) {
-            dragging.x = Mth.clamp((int) mouseX - dragOffX, 0, width - PANEL_W);
-            dragging.y = Mth.clamp((int) mouseY - dragOffY, 0, height - HEADER_H);
+            dragging.x = Mth.clamp((int) (mouseX / factor) - dragOffX, 0, Math.max(0, vw - PANEL_W));
+            dragging.y = Mth.clamp((int) (mouseY / factor) - dragOffY, 0, Math.max(0, vh - HEADER_H));
             return true;
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);

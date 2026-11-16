@@ -20,6 +20,7 @@ public final class TargetUtil {
     public static boolean isValid(Entity e, boolean players, boolean hostiles, boolean passives, double range) {
         Minecraft mc = Minecraft.getInstance();
         if (!(e instanceof LivingEntity living) || e == mc.player || !e.isAlive() || living.getHealth() <= 0) return false;
+        if (dev.comet.client.module.modules.movement.Blink.isGhost(e)) return false;
         if (mc.player.distanceTo(e) > range) return false;
         if (e instanceof Player p) {
             if (!players || p.isSpectator() || p.isCreative()) return false;
