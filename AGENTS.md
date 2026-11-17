@@ -68,7 +68,7 @@ rules below are the short version.
   `InvUtil` for inventory clicks and slot maths, `PlayerUtil` for rotations and
   movement, `RenderUtil` for world rendering, `TargetUtil` for combat targets.
 - **Static `INSTANCE`** fields exist only on modules a mixin needs to reach
-  (`XRay`, `Timer`, `SafeWalk`, `NoRender`, `ClickGuiModule`). Everything else uses
+  (`XRay`, `Timer`, `SafeWalk`, `NoRender`, `ClickGuiModule`, `NameSpoof`). Everything else uses
   `CometClient.get().modules().get(Foo.class)`.
 - **Mixins** are named `<Target>Mixin` (or `<Target>Accessor`). Every injected
   method and accessor is prefixed `comet$`. Keep logic in the module; the mixin only

@@ -14,7 +14,8 @@
     "ClientboundSetEntityMotionPacketAccessor",
     "ClientboundExplodePacketAccessor",
     "ChatScreenMixin",
-    "BlockOcclusionCacheMixin"
+    "BlockOcclusionCacheMixin",
+    "StringDecomposerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

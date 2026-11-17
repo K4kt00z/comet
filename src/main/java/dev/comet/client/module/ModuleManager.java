@@ -50,6 +50,7 @@ public class ModuleManager {
         add(new MiddleClickFriend());
         add(new Reach());
         add(new GhostHand());
+        add(new PotionSpoof());
 
         // Render
         add(new Fullbright());
@@ -72,6 +73,7 @@ public class ModuleManager {
         // Misc
         add(new AutoReconnect());
         add(new AntiAfk());
+        add(new NameSpoof());
 
         modules.sort(Comparator.comparing(Module::getName));
     }
