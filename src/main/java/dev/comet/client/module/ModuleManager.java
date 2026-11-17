@@ -22,6 +22,7 @@ public class ModuleManager {
         add(new AutoTotem());
         add(new AutoArmor());
         add(new AutoLog());
+        add(new AutoDodge());
 
         // Movement
         add(new Sprint());
