@@ -23,6 +23,7 @@ public class ModuleManager {
         add(new AutoArmor());
         add(new AutoLog());
         add(new Backtrack());
+        add(new AutoDodge());
 
         // Movement
         add(new Sprint());
