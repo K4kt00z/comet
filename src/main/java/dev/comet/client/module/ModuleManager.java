@@ -53,6 +53,7 @@ public class ModuleManager {
         add(new Reach());
         add(new GhostHand());
         add(new PotionSpoof());
+        add(new AutoTrade());
         add(new AutoFeed());
 
         // Render
