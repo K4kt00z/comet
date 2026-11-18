@@ -51,6 +51,7 @@ public class ModuleManager {
         add(new Reach());
         add(new GhostHand());
         add(new PotionSpoof());
+        add(new AutoTrade());
 
         // Render
         add(new Fullbright());
