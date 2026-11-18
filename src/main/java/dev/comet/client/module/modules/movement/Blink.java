@@ -6,6 +6,7 @@ import dev.comet.client.module.Category;
 import dev.comet.client.module.Module;
 import dev.comet.client.setting.BoolSetting;
 import dev.comet.client.setting.EnumSetting;
+import dev.comet.client.setting.NumberSetting;
 import dev.comet.client.setting.StringSetting;
 import dev.comet.client.util.ChatUtil;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -36,6 +37,10 @@ public class Blink extends Module {
     private final EnumSetting<Mode> mode = mode("Mode", "Packet holds movement packets; Teleport moves to target coordinates.", Mode.PACKET);
     private final BoolSetting ghost = bool("Ghost", "Show a copy of yourself where the server thinks you are.", true)
             .visibleWhen(() -> mode.is(Mode.PACKET));
+    private final BoolSetting throughWalls = bool("Through Walls", "Phase through solid blocks while blinking.", false)
+            .visibleWhen(() -> mode.is(Mode.PACKET));
+    private final NumberSetting phaseSpeed = number("Phase Speed", "Vertical speed while phasing through walls.", 0.4, 0.1, 2.0, 0.05)
+            .visibleWhen(() -> mode.is(Mode.PACKET) && throughWalls.get());
     private final StringSetting target = string("Target", "Target coordinates (x y z, supports ~ relative).", "0 64 0")
             .visibleWhen(() -> mode.is(Mode.TELEPORT));
 
@@ -43,6 +48,7 @@ public class Blink extends Module {
     private final Flusher flusher = new Flusher();
     private boolean flushing;
     private boolean sending;
+    private boolean phasing;
     private volatile boolean serverTeleported;
     private Ghost ghostEntity;
 
@@ -63,6 +69,10 @@ public class Blink extends Module {
     @Override
     protected void onDisable() {
         removeGhost();
+        if (phasing && mc.player != null && !mc.player.isSpectator()) {
+            mc.player.noPhysics = false;
+        }
+        phasing = false;
         serverTeleported = false;
         if (mode.is(Mode.TELEPORT) || mc.getConnection() == null) {
             flusher.stop();
@@ -82,6 +92,18 @@ public class Blink extends Module {
             teleportToTarget();
             setEnabled(false);
             return;
+        }
+        if (throughWalls.get()) {
+            mc.player.noPhysics = true;
+            double y = 0;
+            if (mc.options.keyJump.isDown()) y += phaseSpeed.get();
+            if (mc.options.keyShift.isDown()) y -= phaseSpeed.get();
+            mc.player.setDeltaMovement(mc.player.getDeltaMovement().x, y, mc.player.getDeltaMovement().z);
+            mc.player.fallDistance = 0;
+            phasing = true;
+        } else if (phasing) {
+            if (!mc.player.isSpectator()) mc.player.noPhysics = false;
+            phasing = false;
         }
         if (serverTeleported) {
             serverTeleported = false;

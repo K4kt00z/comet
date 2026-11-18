@@ -51,10 +51,12 @@ public class ModuleManager {
         add(new Reach());
         add(new GhostHand());
         add(new PotionSpoof());
+        add(new AutoFeed());
 
         // Render
         add(new Fullbright());
         add(new ESP());
+        add(new BlockESP());
         add(new StorageESP());
         add(new Tracers());
         add(new XRay());
@@ -74,6 +76,8 @@ public class ModuleManager {
         add(new AutoReconnect());
         add(new AntiAfk());
         add(new NameSpoof());
+        add(new AntiPacket());
+        add(new PacketLogger());
 
         modules.sort(Comparator.comparing(Module::getName));
     }
