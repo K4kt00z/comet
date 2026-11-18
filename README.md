@@ -10,7 +10,7 @@ Meteor project and contains none of its code or assets.
 
 ## Features
 
-- **57 modules** in six categories, each with its own settings
+- **58 modules** in six categories, each with its own settings
 - **Click GUI** (right shift by default): drag panels, left-click to toggle,
   right-click to expand settings, type to search, bind keys inline
 - **HUD**: watermark, module list (rainbow, accent or category colours), FPS, ping,
@@ -27,7 +27,7 @@ Meteor project and contains none of its code or assets.
 | Movement | Sprint, Flight, Speed, Step, No Fall, Spider, Air Jump, Jesus, Safe Walk, Parkour, Auto Walk, Inventory Move, Blink, Fake Lag, Elytra Boost |
 | Player | Fast Place, Fast Break, Auto Tool, Auto Respawn, Auto Eat, Auto Fish, Chest Stealer, Middle Click Friend, Reach, Ghost Hand, Potion Spoof, Auto Trade, Auto Feed |
 | Render | Fullbright, ESP (box/filled/glow), Block ESP, Storage ESP, Tracers, XRay, Nametags, Zoom, No Render, Breadcrumbs, HUD, Click GUI |
-| World | Timer, Nuker, Scaffold |
+| World | Timer, Nuker, Scaffold, Pathfinder |
 | Misc | Auto Reconnect, Anti AFK, Name Spoof, Anti Packet, Packet Logger |
 
 ### Commands
@@ -47,7 +47,20 @@ Meteor project and contains none of its code or assets.
 | `.reset <module>` | Reset a module's settings |
 | `.panic` | Disable every module |
 | `.say <msg>` | Send a message that starts with the prefix |
+| `.goto <x> <y> <z>` / `.goto <x> <z>` | Walk somewhere with the Pathfinder (`~` for relative coordinates) |
+| `.goto follow <player>` / `.goto stop` | Follow a player, or stop pathing |
 | `.server`, `.coords`, `.dismount`, `.gui` | Utilities |
+
+### Pathfinder
+
+`.goto` plans a route with an incremental A* search (spread over several ticks so
+the game doesn't freeze) and walks it for you: it walks and sprints in eight
+directions, jumps up blocks, drops down ledges, swims and climbs ladders and vines,
+and avoids lava, fire, cactus and similar hazards. With **Break Blocks** on it also
+tunnels through or digs down, switching to the best hotbar tool, but never opens a
+hole that would let in water, lava or falling sand. Goals beyond the loaded chunks
+are reached in legs: it walks as close as it can, then plans again. It does not
+place blocks (no bridging or pillaring).
 
 ## Building
 
@@ -75,6 +88,7 @@ src/main/java/dev/comet/client/
 ├── gui/                    click GUI and HUD
 ├── config/                 JSON profiles and friends
 ├── event/                  PacketEvent (send/receive, cancellable)
+├── pathing/                A* path finder and goals used by the Pathfinder module
 ├── mixin/                  hooks into vanilla code
 └── util/                   render, inventory, player, chat helpers
 ```

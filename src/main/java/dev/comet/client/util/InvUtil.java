@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.function.Predicate;
 
@@ -57,5 +58,27 @@ public final class InvUtil {
     public static void selectHotbar(int index) {
         if (index < 0 || index > 8) return;
         mc().player.getInventory().selected = index;
+    }
+
+    /**
+     * Vanilla mining progress per tick for {@code state} with {@code stack}, ignoring
+     * enchantments and effects. {@code hardness} is {@code BlockState#getDestroySpeed}.
+     */
+    public static float breakProgress(ItemStack stack, BlockState state, float hardness) {
+        if (hardness <= 0) return 1f;
+        boolean correct = !state.requiresCorrectToolForDrops() || stack.isCorrectToolForDrops(state);
+        return stack.getDestroySpeed(state) / hardness / (correct ? 30f : 100f);
+    }
+
+    /** Hotbar index of the item that mines {@code state} fastest. */
+    public static int bestTool(BlockState state, float hardness) {
+        var inv = mc().player.getInventory();
+        int best = inv.selected;
+        float bestProgress = breakProgress(inv.getItem(best), state, hardness);
+        for (int i = 0; i < 9; i++) {
+            float p = breakProgress(inv.getItem(i), state, hardness);
+            if (p > bestProgress) { bestProgress = p; best = i; }
+        }
+        return best;
     }
 }

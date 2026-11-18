@@ -29,6 +29,7 @@ public class CommandManager {
         commands.add(new CoordsCommand());
         commands.add(new DismountCommand());
         commands.add(new GuiCommand());
+        commands.add(new GotoCommand());
         commands.sort(Comparator.comparing(Command::getName));
     }
 

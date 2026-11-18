@@ -75,6 +75,7 @@ public class ModuleManager {
         add(new dev.comet.client.module.modules.world.Timer());
         add(new Nuker());
         add(new Scaffold());
+        add(new Pathfinder());
 
         // Misc
         add(new AutoReconnect());
