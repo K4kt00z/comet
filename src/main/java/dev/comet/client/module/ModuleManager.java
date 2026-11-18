@@ -22,6 +22,7 @@ public class ModuleManager {
         add(new AutoTotem());
         add(new AutoArmor());
         add(new AutoLog());
+        add(new Backtrack());
 
         // Movement
         add(new Sprint());
@@ -37,6 +38,7 @@ public class ModuleManager {
         add(new AutoWalk());
         add(new InventoryMove());
         add(new Blink());
+        add(new FakeLag());
         add(new ElytraBoost());
 
         // Player
