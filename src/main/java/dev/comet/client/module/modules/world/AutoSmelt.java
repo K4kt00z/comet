@@ -1,7 +1,11 @@
 package dev.comet.client.module.modules.world;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import dev.comet.client.CometClient;
 import dev.comet.client.command.CommandManager;
+import dev.comet.client.config.WorldStore;
 import dev.comet.client.module.Category;
 import dev.comet.client.module.Module;
 import dev.comet.client.pathing.BlockScanner;
@@ -31,6 +35,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -38,7 +43,8 @@ import java.util.Set;
  * furnaces, waits, collects the results and puts them in an output chest, repeating
  * until the input chest has nothing left to smelt. Walking is done by the
  * {@link Pathfinder} (which never breaks or places blocks on these trips). Chests and
- * furnaces are marked with the {@code .smelt} command.
+ * furnaces are marked with the {@code .smelt} command and saved per world in the
+ * {@link WorldStore}, so each server and dimension keeps its own setup.
  */
 public class AutoSmelt extends Module {
     private enum Step { FETCH, LOAD, WAIT, COLLECT, STORE }
@@ -58,6 +64,8 @@ public class AutoSmelt extends Module {
 
     private BlockPos input, output;
     private final List<BlockPos> marked = new ArrayList<>();
+    /** World key the setup above belongs to, or null before one is loaded. */
+    private String setupWorld;
 
     private List<BlockPos> furnaces;
     private Step step;
@@ -76,22 +84,97 @@ public class AutoSmelt extends Module {
 
     // ---- setup used by .smelt ------------------------------------------------
 
-    public void setInput(BlockPos pos) { input = pos; }
-    public void setOutput(BlockPos pos) { output = pos; }
-    public BlockPos getInput() { return input; }
-    public BlockPos getOutput() { return output; }
-    public List<BlockPos> getFurnaces() { return marked; }
+    public void setInput(BlockPos pos) {
+        syncSetup();
+        input = pos;
+        saveSetup();
+    }
+
+    public void setOutput(BlockPos pos) {
+        syncSetup();
+        output = pos;
+        saveSetup();
+    }
+
+    public BlockPos getInput() {
+        syncSetup();
+        return input;
+    }
+
+    public BlockPos getOutput() {
+        syncSetup();
+        return output;
+    }
+
+    public List<BlockPos> getFurnaces() {
+        syncSetup();
+        return List.copyOf(marked);
+    }
 
     /** Adds or removes a furnace; returns true if it was added. */
     public boolean toggleFurnace(BlockPos pos) {
-        if (marked.remove(pos)) return false;
-        marked.add(pos);
-        return true;
+        syncSetup();
+        boolean added = !marked.remove(pos);
+        if (added) marked.add(pos);
+        saveSetup();
+        return added;
     }
 
     public void clear() {
+        syncSetup();
         input = output = null;
         marked.clear();
+        saveSetup();
+    }
+
+    // ---- persistence ---------------------------------------------------------
+
+    /** Loads the saved setup for the world the player is in, if that's not the one already loaded. */
+    private void syncSetup() {
+        String key = WorldStore.currentKey();
+        if (Objects.equals(key, setupWorld)) return;
+        setupWorld = key;
+        input = output = null;
+        marked.clear();
+        JsonObject data = key == null ? null : CometClient.get().worlds().get(key, "smelt");
+        if (data == null) return;
+        input = readPos(data.get("input"));
+        output = readPos(data.get("output"));
+        if (data.get("furnaces") instanceof JsonArray array) {
+            for (JsonElement e : array) {
+                BlockPos pos = readPos(e);
+                if (pos != null) marked.add(pos);
+            }
+        }
+    }
+
+    private void saveSetup() {
+        if (setupWorld == null) return;
+        JsonObject data = null;
+        if (input != null || output != null || !marked.isEmpty()) {
+            data = new JsonObject();
+            if (input != null) data.addProperty("input", writePos(input));
+            if (output != null) data.addProperty("output", writePos(output));
+            JsonArray array = new JsonArray();
+            for (BlockPos pos : marked) array.add(writePos(pos));
+            data.add("furnaces", array);
+        }
+        CometClient.get().worlds().put(setupWorld, "smelt", data);
+    }
+
+    private static String writePos(BlockPos pos) {
+        return pos.getX() + " " + pos.getY() + " " + pos.getZ();
+    }
+
+    private static BlockPos readPos(JsonElement e) {
+        if (e == null || !e.isJsonPrimitive()) return null;
+        String[] parts = e.getAsString().trim().split("\\s+");
+        if (parts.length != 3) return null;
+        try {
+            return new BlockPos(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     // ---- lifecycle -----------------------------------------------------------
@@ -120,6 +203,12 @@ public class AutoSmelt extends Module {
 
     @Override
     public void onTick() {
+        String world = setupWorld;
+        syncSetup();
+        if (world != null && !world.equals(setupWorld)) {
+            fail("Stopped: you left the world this setup belongs to.");
+            return;
+        }
         if (input == null) {
             fail("Look at the chest with the ores and type %ssmelt input first.", CommandManager.getPrefix());
             return;

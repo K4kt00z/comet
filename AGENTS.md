@@ -32,7 +32,7 @@ field that looks `public` there may still be private at compile time.
 | `setting/` | `BoolSetting`, `NumberSetting`, `EnumSetting`, `ColorSetting`, `StringSetting` |
 | `command/`, `command/commands/` | command system and one class per command |
 | `gui/` | `ClickGuiScreen`, `HudRenderer` |
-| `config/` | JSON profiles (`ConfigManager`) and `FriendManager` |
+| `config/` | JSON profiles (`ConfigManager`), `FriendManager`, and `WorldStore` for per-world data such as block positions |
 | `event/` | `PacketEvent.Send` / `PacketEvent.Receive` (cancellable) |
 | `pathing/` | `PathFinder` (A* search), `Goal`, `PathNode`, `BlockScanner`; driven by the `Pathfinder` module |
 | `mixin/` | mixins and accessors, listed in `src/main/resources/comet.mixins.json` |

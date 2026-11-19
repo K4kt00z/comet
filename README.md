@@ -86,6 +86,10 @@ every furnace and blast furnace within **Furnace Range**, unless you mark specif
 ones with `.smelt furnace`. It walks with the Pathfinder but never breaks or places
 blocks on these trips.
 
+The marked chests and furnaces are saved in `.minecraft/comet/worlds.json`, separately
+for each server (or singleplayer world) and dimension, so every base keeps its own
+setup across restarts.
+
 ## Building
 
 Requires Java 21.
@@ -110,7 +114,7 @@ src/main/java/dev/comet/client/
 ├── setting/                bool, number, enum, colour and string settings
 ├── command/                command system and commands
 ├── gui/                    click GUI and HUD
-├── config/                 JSON profiles and friends
+├── config/                 JSON profiles, friends and per-world data
 ├── event/                  PacketEvent (send/receive, cancellable)
 ├── pathing/                A* path finder and goals used by the Pathfinder module
 ├── mixin/                  hooks into vanilla code
