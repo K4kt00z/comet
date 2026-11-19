@@ -20,10 +20,10 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -35,7 +35,6 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -90,6 +89,8 @@ public class Pathfinder extends Module {
     private int mineCount, mined;
     /** Ore positions the search couldn't reach; skipped until mining restarts. */
     private final Set<Long> unreachable = new HashSet<>();
+    /** Set by {@link #travel}: no chat output, and no breaking or placing blocks. */
+    private boolean quiet;
     /** Whether any path was found since the goal was set. */
     private boolean madeProgress;
 
@@ -100,12 +101,27 @@ public class Pathfinder extends Module {
     public void goTo(Goal goal) {
         followTarget = null;
         mineBlocks = null;
+        quiet = false;
+        start(goal);
+    }
+
+    /**
+     * Walks to {@code goal} on behalf of another module: nothing is printed except
+     * failures, and blocks are never broken or placed whatever the settings say, so
+     * errands around a base can't damage it. Poll {@link #isEnabled()} to see when the
+     * trip is over.
+     */
+    public void travel(Goal goal) {
+        followTarget = null;
+        mineBlocks = null;
+        quiet = true;
         start(goal);
     }
 
     public void follow(Entity target) {
         followTarget = target;
         mineBlocks = null;
+        quiet = false;
         start(new Goal.Near(target.blockPosition(), FOLLOW_RADIUS));
     }
 
@@ -120,6 +136,7 @@ public class Pathfinder extends Module {
         Goal.Mine goal = mineGoal(blocks);
         if (goal == null) return false;
         followTarget = null;
+        quiet = false;
         mineBlocks = blocks;
         mineName = name;
         mineCount = count;
@@ -196,8 +213,8 @@ public class Pathfinder extends Module {
             arrived();
             return;
         }
-        boolean canPlace = placeBlocks.get() && findBlock() != -1;
-        var options = new PathFinder.Options(sprint.get() ? SPRINT_TICKS : WALK_TICKS, breakBlocks.get() || mineBlocks != null, canPlace,
+        boolean canPlace = !quiet && placeBlocks.get() && findBlock() != -1;
+        var options = new PathFinder.Options(sprint.get() ? SPRINT_TICKS : WALK_TICKS, (breakBlocks.get() && !quiet) || mineBlocks != null, canPlace,
                 maxFall.getInt(), swim.get(), maxNodes.getInt());
         finder = new PathFinder(mc.level, p, from, goal, options);
         pathLevel = mc.level;
@@ -258,7 +275,7 @@ public class Pathfinder extends Module {
             }
             return;
         }
-        ChatUtil.info("Arrived at %s.", goal);
+        if (!quiet) ChatUtil.info("Arrived at %s.", goal);
         setEnabled(false);
     }
 
@@ -278,6 +295,9 @@ public class Pathfinder extends Module {
         if (targets.isEmpty()) return null;
         return new Goal.Mine(targets.size() > MINE_TARGETS ? targets.subList(0, MINE_TARGETS) : targets);
     }
+
+    @Override
+    protected boolean showToggleMessages() { return !quiet; }
 
     // ---- walking ------------------------------------------------------------
 
@@ -448,13 +468,8 @@ public class Pathfinder extends Module {
 
     /** Inventory index (0-35) of a placeable block from the {@code Blocks} list, or -1. */
     private int findBlock() {
-        Set<String> allowed = new HashSet<>();
-        for (String id : blocks.get().toLowerCase(Locale.ROOT).split(",")) {
-            id = id.trim();
-            if (!id.isEmpty()) allowed.add(id.contains(":") ? id : "minecraft:" + id);
-        }
-        return InvUtil.find(s -> s.getItem() instanceof BlockItem
-                && allowed.contains(BuiltInRegistries.ITEM.getKey(s.getItem()).toString()), false);
+        Set<Item> allowed = InvUtil.parseItems(blocks.get());
+        return InvUtil.find(s -> s.getItem() instanceof BlockItem && allowed.contains(s.getItem()), false);
     }
 
     /** Hotbar index holding a placeable block, moving one up from the main inventory if needed; -1 if none. */

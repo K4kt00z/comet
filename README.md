@@ -10,7 +10,7 @@ Meteor project and contains none of its code or assets.
 
 ## Features
 
-- **58 modules** in six categories, each with its own settings
+- **59 modules** in six categories, each with its own settings
 - **Click GUI** (right shift by default): drag panels, left-click to toggle,
   right-click to expand settings, type to search, bind keys inline
 - **HUD**: watermark, module list (rainbow, accent or category colours), FPS, ping,
@@ -27,7 +27,7 @@ Meteor project and contains none of its code or assets.
 | Movement | Sprint, Flight, Speed, Step, No Fall, Spider, Air Jump, Jesus, Safe Walk, Parkour, Auto Walk, Inventory Move, Blink, Fake Lag, Elytra Boost |
 | Player | Fast Place, Fast Break, Auto Tool, Auto Respawn, Auto Eat, Auto Fish, Chest Stealer, Middle Click Friend, Reach, Ghost Hand, Potion Spoof, Auto Trade, Auto Feed |
 | Render | Fullbright, ESP (box/filled/glow), Block ESP, Storage ESP, Tracers, XRay, Nametags, Zoom, No Render, Breadcrumbs, HUD, Click GUI |
-| World | Timer, Nuker, Scaffold, Pathfinder |
+| World | Timer, Nuker, Scaffold, Pathfinder, Auto Smelt |
 | Misc | Auto Reconnect, Anti AFK, Name Spoof, Anti Packet, Packet Logger |
 
 ### Commands
@@ -50,6 +50,8 @@ Meteor project and contains none of its code or assets.
 | `.goto <x> <y> <z>` / `.goto <x> <z>` | Walk somewhere with the Pathfinder (`~` for relative coordinates) |
 | `.goto follow <player>` / `.goto stop` | Follow a player, or stop pathing |
 | `.mine <ore\|block...> [count]` / `.mine stop` | Find and mine ores (`diamond`, `iron`...) or any block id |
+| `.smelt <input\|output\|furnace>` | Mark the chest or furnace you're looking at for Auto Smelt |
+| `.smelt <start\|stop\|clear\|info>` | Run, stop, reset or show the Auto Smelt setup |
 | `.server`, `.coords`, `.dismount`, `.gui` | Utilities |
 
 ### Pathfinder
@@ -70,6 +72,19 @@ one, mines it, picks up the drop and moves on to the next, until it has mined
 `count` blocks or none are left nearby. Ore names cover every variant: `.mine gold`
 mines gold, deepslate gold and nether gold ore. Mining always breaks blocks, even
 when Break Blocks is off.
+
+### Auto Smelt
+
+Look at the chest with your ores and type `.smelt input`, look at the chest for the
+results and type `.smelt output` (optional: defaults to the input chest), then
+`.smelt start`. Auto Smelt takes the ores (the **Inputs** setting: raw iron, gold and
+copper, the ore blocks and ancient debris) and enough fuel (the **Fuels** setting) from
+the input chest. It shares them between the furnaces, adds just enough fuel to each,
+and waits. Then it collects the results, puts them in the output chest and repeats
+until the input chest is empty, finally returning any fuel it didn't use. It uses
+every furnace and blast furnace within **Furnace Range**, unless you mark specific
+ones with `.smelt furnace`. It walks with the Pathfinder but never breaks or places
+blocks on these trips.
 
 ## Building
 

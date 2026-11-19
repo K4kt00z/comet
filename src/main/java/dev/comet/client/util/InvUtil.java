@@ -1,11 +1,16 @@
 package dev.comet.client.util;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -80,5 +85,15 @@ public final class InvUtil {
             if (p > bestProgress) { bestProgress = p; best = i; }
         }
         return best;
+    }
+
+    /** Parses a comma-separated list of item ids ({@code "dirt, minecraft:cobblestone"}), skipping unknown ones. */
+    public static Set<Item> parseItems(String csv) {
+        Set<Item> items = new HashSet<>();
+        for (String id : csv.toLowerCase(Locale.ROOT).split(",")) {
+            ResourceLocation key = ResourceLocation.tryParse(id.trim());
+            if (key != null && !id.isBlank()) BuiltInRegistries.ITEM.getOptional(key).ifPresent(items::add);
+        }
+        return items;
     }
 }

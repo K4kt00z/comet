@@ -76,6 +76,7 @@ public class ModuleManager {
         add(new Nuker());
         add(new Scaffold());
         add(new Pathfinder());
+        add(new AutoSmelt());
 
         // Misc
         add(new AutoReconnect());
