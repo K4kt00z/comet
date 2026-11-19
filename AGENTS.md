@@ -34,7 +34,7 @@ field that looks `public` there may still be private at compile time.
 | `gui/` | `ClickGuiScreen`, `HudRenderer` |
 | `config/` | JSON profiles (`ConfigManager`) and `FriendManager` |
 | `event/` | `PacketEvent.Send` / `PacketEvent.Receive` (cancellable) |
-| `pathing/` | `PathFinder` (A* search), `Goal`, `PathNode`; driven by the `Pathfinder` module |
+| `pathing/` | `PathFinder` (A* search), `Goal`, `PathNode`, `BlockScanner`; driven by the `Pathfinder` module |
 | `mixin/` | mixins and accessors, listed in `src/main/resources/comet.mixins.json` |
 | `util/` | `ChatUtil`, `InvUtil`, `PlayerUtil`, `RenderUtil`, `KeyUtil`, `TpsTracker` |
 

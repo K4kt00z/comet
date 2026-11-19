@@ -49,6 +49,7 @@ Meteor project and contains none of its code or assets.
 | `.say <msg>` | Send a message that starts with the prefix |
 | `.goto <x> <y> <z>` / `.goto <x> <z>` | Walk somewhere with the Pathfinder (`~` for relative coordinates) |
 | `.goto follow <player>` / `.goto stop` | Follow a player, or stop pathing |
+| `.mine <ore\|block...> [count]` / `.mine stop` | Find and mine ores (`diamond`, `iron`...) or any block id |
 | `.server`, `.coords`, `.dismount`, `.gui` | Utilities |
 
 ### Pathfinder
@@ -63,6 +64,12 @@ bridges across gaps (sneaking, so it can't slip off) and pillars straight up, us
 only the item ids in the **Blocks** setting (dirt, cobblestone, netherrack and other
 common stone by default); if it runs out mid-route it finds another way. Goals beyond
 the loaded chunks are reached in legs: it walks as close as it can, then plans again.
+
+`.mine` scans the loaded chunks for the requested blocks, tunnels to the nearest
+one, mines it, picks up the drop and moves on to the next, until it has mined
+`count` blocks or none are left nearby. Ore names cover every variant: `.mine gold`
+mines gold, deepslate gold and nether gold ore. Mining always breaks blocks, even
+when Break Blocks is off.
 
 ## Building
 

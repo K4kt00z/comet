@@ -30,6 +30,7 @@ public class CommandManager {
         commands.add(new DismountCommand());
         commands.add(new GuiCommand());
         commands.add(new GotoCommand());
+        commands.add(new MineCommand());
         commands.sort(Comparator.comparing(Command::getName));
     }
 

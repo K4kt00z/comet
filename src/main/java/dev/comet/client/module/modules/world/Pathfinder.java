@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.comet.client.command.CommandManager;
 import dev.comet.client.module.Category;
 import dev.comet.client.module.Module;
+import dev.comet.client.pathing.BlockScanner;
 import dev.comet.client.pathing.Goal;
 import dev.comet.client.pathing.PathFinder;
 import dev.comet.client.pathing.PathNode;
@@ -24,6 +25,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -46,6 +48,10 @@ public class Pathfinder extends Module {
     private static final double WALK_TICKS = 4.633, SPRINT_TICKS = 3.564;
     private static final int STUCK_TICKS = 80;
     private static final double FOLLOW_RADIUS = 2.5;
+    /** Nearest ore blocks handed to each search; more makes the heuristic slower. */
+    private static final int MINE_TARGETS = 32;
+    /** Ticks to wait after mining a block so its drop can be picked up. */
+    private static final int PICKUP_TICKS = 10;
 
     private final BoolSetting sprint = bool("Sprint", "Sprint along the path.", true);
     private final BoolSetting breakBlocks = bool("Break Blocks", "Mine through blocks that are in the way.", false);
@@ -78,21 +84,48 @@ public class Pathfinder extends Module {
     private int stuckTicks;
     private int retryDelay;
     private int previousSlot = -1;
+    /** Blocks being mined with .mine, or null when not mining. */
+    private Set<Block> mineBlocks;
+    private String mineName;
+    private int mineCount, mined;
+    /** Ore positions the search couldn't reach; skipped until mining restarts. */
+    private final Set<Long> unreachable = new HashSet<>();
     /** Whether any path was found since the goal was set. */
     private boolean madeProgress;
 
     public Pathfinder() { super("Pathfinder", "Walks to a destination set with .goto, like Baritone.", Category.WORLD); }
 
-    // ---- API used by .goto --------------------------------------------------
+    // ---- API used by .goto and .mine ------------------------------------------
 
     public void goTo(Goal goal) {
         followTarget = null;
+        mineBlocks = null;
         start(goal);
     }
 
     public void follow(Entity target) {
         followTarget = target;
+        mineBlocks = null;
         start(new Goal.Near(target.blockPosition(), FOLLOW_RADIUS));
+    }
+
+    /**
+     * Mines the nearest blocks of the given types in the loaded chunks, one after another.
+     *
+     * @param count blocks to mine before stopping, or 0 to keep going until none are left
+     * @return false if none are loaded nearby
+     */
+    public boolean startMining(Set<Block> blocks, String name, int count) {
+        unreachable.clear();
+        Goal.Mine goal = mineGoal(blocks);
+        if (goal == null) return false;
+        followTarget = null;
+        mineBlocks = blocks;
+        mineName = name;
+        mineCount = count;
+        mined = 0;
+        start(goal);
+        return true;
     }
 
     public Goal getGoal() { return goal; }
@@ -110,6 +143,7 @@ public class Pathfinder extends Module {
     protected void onDisable() {
         goal = null;
         followTarget = null;
+        mineBlocks = null;
         resetPath();
         if (mc.player == null) return;
         releaseKeys();
@@ -147,13 +181,23 @@ public class Pathfinder extends Module {
         }
         LocalPlayer p = mc.player;
         if (!p.onGround() && !p.isInWater() && !p.onClimbable()) return; // wait to land
+        if (mineBlocks != null) {
+            // Rescan every time: blocks may have been mined, and new chunks may have loaded.
+            Goal.Mine next = mineGoal(mineBlocks);
+            if (next == null) {
+                ChatUtil.info("No more %s found nearby. Mined %d.", mineName, mined);
+                setEnabled(false);
+                return;
+            }
+            goal = next;
+        }
         BlockPos from = feet();
         if (goal.isReached(from.getX(), from.getY(), from.getZ())) {
             arrived();
             return;
         }
         boolean canPlace = placeBlocks.get() && findBlock() != -1;
-        var options = new PathFinder.Options(sprint.get() ? SPRINT_TICKS : WALK_TICKS, breakBlocks.get(), canPlace,
+        var options = new PathFinder.Options(sprint.get() ? SPRINT_TICKS : WALK_TICKS, breakBlocks.get() || mineBlocks != null, canPlace,
                 maxFall.getInt(), swim.get(), maxNodes.getInt());
         finder = new PathFinder(mc.level, p, from, goal, options);
         pathLevel = mc.level;
@@ -168,6 +212,8 @@ public class Pathfinder extends Module {
             finder = null;
             if (followTarget != null) {
                 retryDelay = 20; // the target may become reachable
+            } else if (goal instanceof Goal.Mine mine) {
+                for (BlockPos pos : mine.targets()) unreachable.add(pos.asLong()); // try the next batch
             } else {
                 if (madeProgress) ChatUtil.info("Can't get any closer to %s.", goal);
                 else ChatUtil.error("No path to %s.", goal);
@@ -202,6 +248,16 @@ public class Pathfinder extends Module {
         releaseKeys();
         resetPath();
         if (followTarget != null) return; // keep following
+        if (mineBlocks != null) {
+            mined++;
+            if (mineCount > 0 && mined >= mineCount) {
+                ChatUtil.info("Mined %d %s.", mined, mineName);
+                setEnabled(false);
+            } else {
+                retryDelay = PICKUP_TICKS;
+            }
+            return;
+        }
         ChatUtil.info("Arrived at %s.", goal);
         setEnabled(false);
     }
@@ -212,6 +268,15 @@ public class Pathfinder extends Module {
         index = 0;
         stuckTicks = 0;
         retryDelay = 0;
+    }
+
+    /** A goal for the nearest reachable blocks of these types, or null if none are loaded. */
+    private Goal.Mine mineGoal(Set<Block> blocks) {
+        int radius = mc.options.getEffectiveRenderDistance();
+        List<BlockPos> targets = BlockScanner.find(mc.level, blocks, mc.player.blockPosition(), radius, MINE_TARGETS + unreachable.size());
+        targets.removeIf(pos -> unreachable.contains(pos.asLong()));
+        if (targets.isEmpty()) return null;
+        return new Goal.Mine(targets.size() > MINE_TARGETS ? targets.subList(0, MINE_TARGETS) : targets);
     }
 
     // ---- walking ------------------------------------------------------------
@@ -461,12 +526,17 @@ public class Pathfinder extends Module {
                 if (mc.level.getBlockState(pos).canBeReplaced()) RenderUtil.boxOutline(new AABB(pos), placeColor.get());
             }
         }
-        if (goalPos != null) RenderUtil.boxOutline(new AABB(goalPos), pathColor.get());
+        if (goal instanceof Goal.Mine mine) {
+            for (BlockPos pos : mine.targets()) RenderUtil.boxOutline(new AABB(pos), pathColor.get());
+        } else if (goalPos != null) {
+            RenderUtil.boxOutline(new AABB(goalPos), pathColor.get());
+        }
         RenderUtil.end();
     }
 
     @Override
     public String getInfo() {
+        if (mineBlocks != null) return mineCount > 0 ? "Mining " + mined + "/" + mineCount : "Mining " + mined;
         if (finder != null) return "Searching";
         if (goal == null || mc.player == null) return null;
         BlockPos target = goal.display();
