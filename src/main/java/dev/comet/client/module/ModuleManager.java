@@ -77,6 +77,7 @@ public class ModuleManager {
         add(new Scaffold());
         add(new Pathfinder());
         add(new AutoSmelt());
+        add(new VillagerTrader());
 
         // Misc
         add(new AutoReconnect());

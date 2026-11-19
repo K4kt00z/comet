@@ -10,7 +10,7 @@ Meteor project and contains none of its code or assets.
 
 ## Features
 
-- **59 modules** in six categories, each with its own settings
+- **60 modules** in six categories, each with its own settings
 - **Click GUI** (right shift by default): drag panels, left-click to toggle,
   right-click to expand settings, type to search, bind keys inline
 - **HUD**: watermark, module list (rainbow, accent or category colours), FPS, ping,
@@ -27,7 +27,7 @@ Meteor project and contains none of its code or assets.
 | Movement | Sprint, Flight, Speed, Step, No Fall, Spider, Air Jump, Jesus, Safe Walk, Parkour, Auto Walk, Inventory Move, Blink, Fake Lag, Elytra Boost |
 | Player | Fast Place, Fast Break, Auto Tool, Auto Respawn, Auto Eat, Auto Fish, Chest Stealer, Middle Click Friend, Reach, Ghost Hand, Potion Spoof, Auto Trade, Auto Feed |
 | Render | Fullbright, ESP (box/filled/glow), Block ESP, Storage ESP, Tracers, XRay, Nametags, Zoom, No Render, Breadcrumbs, HUD, Click GUI |
-| World | Timer, Nuker, Scaffold, Pathfinder, Auto Smelt |
+| World | Timer, Nuker, Scaffold, Pathfinder, Auto Smelt, Villager Trader |
 | Misc | Auto Reconnect, Anti AFK, Name Spoof, Anti Packet, Packet Logger |
 
 ### Commands
@@ -52,6 +52,8 @@ Meteor project and contains none of its code or assets.
 | `.mine <ore\|block...> [count]` / `.mine stop` | Find and mine ores (`diamond`, `iron`...) or any block id |
 | `.smelt <input\|output\|furnace>` | Mark the chest or furnace you're looking at for Auto Smelt |
 | `.smelt <start\|stop\|clear\|info>` | Run, stop, reset or show the Auto Smelt setup |
+| `.trade <input\|output\|villager>` | Mark the chest or villager you're looking at for Villager Trader |
+| `.trade <start\|stop\|clear\|info>` | Run, stop, reset or show the Villager Trader setup |
 | `.server`, `.coords`, `.dismount`, `.gui` | Utilities |
 
 ### Pathfinder
@@ -89,6 +91,19 @@ blocks on these trips.
 The marked chests and furnaces are saved in `.minecraft/comet/worlds.json`, separately
 for each server (or singleplayer world) and dimension, so every base keeps its own
 setup across restarts.
+
+### Villager Trader
+
+Mark a chest of trade goods with `.trade input` and a chest for the proceeds with
+`.trade output` (optional: defaults to the input chest), then `.trade start`. It takes
+goods from the input chest, walks to each villager in **Villager Range** (or only the
+ones you marked with `.trade villager`) and makes every trade it can until the
+villager is out of stock or the goods run out. Then it stores what it got, refills
+from the chest and goes round again. It only trades away the **Pay Items** (paper,
+crops, string, coal...), and only makes trades whose result is in **Buy Items**
+(emeralds by default; clear it to allow any). After the first round it only fetches
+goods some villager actually wants, and at the end it returns unused goods to the
+input chest. The setup is saved per world like Auto Smelt's.
 
 ## Building
 

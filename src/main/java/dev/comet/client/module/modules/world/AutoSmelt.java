@@ -13,13 +13,9 @@ import dev.comet.client.pathing.Goal;
 import dev.comet.client.setting.NumberSetting;
 import dev.comet.client.setting.StringSetting;
 import dev.comet.client.util.ChatUtil;
+import dev.comet.client.util.ContainerAccess;
 import dev.comet.client.util.InvUtil;
-import dev.comet.client.util.PlayerUtil;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.world.Container;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.AbstractFurnaceMenu;
 import net.minecraft.world.inventory.ClickType;
@@ -29,8 +25,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -50,11 +44,6 @@ public class AutoSmelt extends Module {
     private enum Step { FETCH, LOAD, WAIT, COLLECT, STORE }
 
     private static final int FURNACE_TICKS = 200, BLAST_FURNACE_TICKS = 100;
-    /** Ticks to wait for a container to open before clicking it again. */
-    private static final int OPEN_TIMEOUT = 40;
-    /** Ticks after a container opens before its contents are trusted (they arrive in a separate packet). */
-    private static final int SYNC_TICKS = 5;
-    private static final double REACH = 4.0;
 
     private final StringSetting inputs = string("Inputs", "Comma-separated item ids to take from the input chest and smelt.",
             "raw_iron,raw_gold,raw_copper,iron_ore,deepslate_iron_ore,gold_ore,deepslate_gold_ore,nether_gold_ore,"
@@ -77,8 +66,7 @@ public class AutoSmelt extends Module {
     private int idleRounds;
     /** Fuel items taken from the input chest that haven't been burned or returned yet. */
     private int fuelBorrowed;
-    private BlockPos openPos;
-    private int openTicks, travelAttempts;
+    private final ContainerAccess containers = new ContainerAccess();
 
     public AutoSmelt() { super("Auto Smelt", "Smelts ores from a chest in nearby furnaces and stores the results.", Category.WORLD); }
 
@@ -138,11 +126,11 @@ public class AutoSmelt extends Module {
         marked.clear();
         JsonObject data = key == null ? null : CometClient.get().worlds().get(key, "smelt");
         if (data == null) return;
-        input = readPos(data.get("input"));
-        output = readPos(data.get("output"));
+        input = WorldStore.readPos(data.get("input"));
+        output = WorldStore.readPos(data.get("output"));
         if (data.get("furnaces") instanceof JsonArray array) {
             for (JsonElement e : array) {
-                BlockPos pos = readPos(e);
+                BlockPos pos = WorldStore.readPos(e);
                 if (pos != null) marked.add(pos);
             }
         }
@@ -153,28 +141,13 @@ public class AutoSmelt extends Module {
         JsonObject data = null;
         if (input != null || output != null || !marked.isEmpty()) {
             data = new JsonObject();
-            if (input != null) data.addProperty("input", writePos(input));
-            if (output != null) data.addProperty("output", writePos(output));
+            if (input != null) data.addProperty("input", WorldStore.writePos(input));
+            if (output != null) data.addProperty("output", WorldStore.writePos(output));
             JsonArray array = new JsonArray();
-            for (BlockPos pos : marked) array.add(writePos(pos));
+            for (BlockPos pos : marked) array.add(WorldStore.writePos(pos));
             data.add("furnaces", array);
         }
         CometClient.get().worlds().put(setupWorld, "smelt", data);
-    }
-
-    private static String writePos(BlockPos pos) {
-        return pos.getX() + " " + pos.getY() + " " + pos.getZ();
-    }
-
-    private static BlockPos readPos(JsonElement e) {
-        if (e == null || !e.isJsonPrimitive()) return null;
-        String[] parts = e.getAsString().trim().split("\\s+");
-        if (parts.length != 3) return null;
-        try {
-            return new BlockPos(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
-        } catch (NumberFormatException ex) {
-            return null;
-        }
     }
 
     // ---- lifecycle -----------------------------------------------------------
@@ -189,8 +162,7 @@ public class AutoSmelt extends Module {
         inputEmpty = furnacesBusy = warnedFuel = false;
         idleRounds = 0;
         fuelBorrowed = 0;
-        openPos = null;
-        travelAttempts = 0;
+        containers.reset();
     }
 
     @Override
@@ -242,38 +214,38 @@ public class AutoSmelt extends Module {
         Set<Item> in = InvUtil.parseItems(inputs.get()), fuel = InvUtil.parseItems(fuels.get());
         int capacity = furnaces.size() * 64;
         for (Slot slot : menu.slots) {
-            if (isPlayerSlot(slot) || !in.contains(slot.getItem().getItem())) continue;
-            if (count(in) >= capacity || freeSlots() <= 1) break; // keep a slot free for results
-            quickMove(menu, slot);
+            if (InvUtil.isPlayerSlot(slot) || !in.contains(slot.getItem().getItem())) continue;
+            if (InvUtil.count(in) >= capacity || InvUtil.freeSlots() <= 1) break; // keep a slot free for results
+            InvUtil.quickMove(menu, slot);
         }
-        int burnNeeded = count(in) * FURNACE_TICKS;
+        int burnNeeded = InvUtil.count(in) * FURNACE_TICKS;
         for (Slot slot : menu.slots) {
-            if (isPlayerSlot(slot) || !fuel.contains(slot.getItem().getItem())) continue;
-            if (burnTime(fuel) >= burnNeeded || freeSlots() == 0) break;
-            int before = count(fuel);
-            quickMove(menu, slot);
-            fuelBorrowed += count(fuel) - before;
+            if (InvUtil.isPlayerSlot(slot) || !fuel.contains(slot.getItem().getItem())) continue;
+            if (burnTime(fuel) >= burnNeeded || InvUtil.freeSlots() == 0) break;
+            int before = InvUtil.count(fuel);
+            InvUtil.quickMove(menu, slot);
+            fuelBorrowed += InvUtil.count(fuel) - before;
         }
         inputEmpty = true;
         for (Slot slot : menu.slots) {
-            if (!isPlayerSlot(slot) && in.contains(slot.getItem().getItem())) inputEmpty = false;
+            if (!InvUtil.isPlayerSlot(slot) && in.contains(slot.getItem().getItem())) inputEmpty = false;
         }
-        boolean done = count(in) == 0 && inputEmpty && !furnacesBusy;
+        boolean done = InvUtil.count(in) == 0 && inputEmpty && !furnacesBusy;
         if (done) {
             // Put back the fuel we took but didn't need.
             for (Slot slot : menu.slots) {
                 if (fuelBorrowed <= 0) break;
-                if (!isPlayerSlot(slot) || !fuel.contains(slot.getItem().getItem())) continue;
-                int before = count(fuel);
-                quickMove(menu, slot);
-                fuelBorrowed -= before - count(fuel);
+                if (!InvUtil.isPlayerSlot(slot) || !fuel.contains(slot.getItem().getItem())) continue;
+                int before = InvUtil.count(fuel);
+                InvUtil.quickMove(menu, slot);
+                fuelBorrowed -= before - InvUtil.count(fuel);
             }
         }
         closeMenu();
 
         if (done) {
             finish();
-        } else if (count(in) > 0) {
+        } else if (InvUtil.count(in) > 0) {
             begin(Step.LOAD);
         } else if (furnacesBusy) {
             waitTicks = FURNACE_TICKS;
@@ -297,14 +269,14 @@ public class AutoSmelt extends Module {
 
         Set<Item> in = InvUtil.parseItems(inputs.get()), fuel = InvUtil.parseItems(fuels.get());
         int furnacesLeft = furnaces.size() - furnaceIndex;
-        int share = (count(in) + furnacesLeft - 1) / furnacesLeft;
+        int share = (InvUtil.count(in) + furnacesLeft - 1) / furnacesLeft;
         Slot ingredient = menu.getSlot(AbstractFurnaceMenu.INGREDIENT_SLOT);
         for (Slot slot : menu.slots) {
             if (ingredient.getItem().getCount() >= share) break;
             ItemStack stack = slot.getItem();
-            if (!isPlayerSlot(slot) || !in.contains(stack.getItem())) continue;
+            if (!InvUtil.isPlayerSlot(slot) || !in.contains(stack.getItem())) continue;
             if (!ingredient.getItem().isEmpty() && !ItemStack.isSameItemSameComponents(stack, ingredient.getItem())) continue;
-            quickMove(menu, slot);
+            InvUtil.quickMove(menu, slot);
         }
 
         int cookTicks = mc.level.getBlockState(pos).is(Blocks.BLAST_FURNACE) ? BLAST_FURNACE_TICKS : FURNACE_TICKS;
@@ -334,11 +306,11 @@ public class AutoSmelt extends Module {
         AbstractContainerMenu menu = access(output != null ? output : input);
         if (menu == null) return;
         for (Slot slot : menu.slots) {
-            if (isPlayerSlot(slot) && results.contains(slot.getItem().getItem())) quickMove(menu, slot);
+            if (InvUtil.isPlayerSlot(slot) && results.contains(slot.getItem().getItem())) InvUtil.quickMove(menu, slot);
         }
         boolean full = false;
         for (Slot slot : menu.slots) {
-            if (isPlayerSlot(slot) && results.contains(slot.getItem().getItem())) full = true;
+            if (InvUtil.isPlayerSlot(slot) && results.contains(slot.getItem().getItem())) full = true;
         }
         closeMenu();
         if (full) {
@@ -353,7 +325,7 @@ public class AutoSmelt extends Module {
             fail("The furnaces stopped smelting; they are probably out of fuel.");
             return;
         }
-        boolean moreToFetch = !inputEmpty || count(InvUtil.parseItems(inputs.get())) > 0;
+        boolean moreToFetch = !inputEmpty || InvUtil.count(InvUtil.parseItems(inputs.get())) > 0;
         if (!moreToFetch && furnacesBusy) {
             waitTicks = FURNACE_TICKS;
             step = Step.WAIT;
@@ -379,47 +351,15 @@ public class AutoSmelt extends Module {
 
     // ---- containers ----------------------------------------------------------
 
-    /**
-     * Walks to and opens the container at {@code pos}. Call every tick; returns the menu
-     * once it's open and its contents have arrived, null until then.
-     */
+    /** Opens the container at {@code pos} (walking there first); null until it's ready. Stops on failure. */
     private AbstractContainerMenu access(BlockPos pos) {
-        LocalPlayer p = mc.player;
-        if (pos.equals(openPos)) {
-            if (p.containerMenu != p.inventoryMenu) return ++openTicks > SYNC_TICKS ? p.containerMenu : null;
-            if (++openTicks > OPEN_TIMEOUT) openPos = null; // didn't open, click again
-            return null;
-        }
-        if (p.containerMenu != p.inventoryMenu) p.closeContainer();
-        if (!(mc.level.getBlockEntity(pos) instanceof Container)) {
-            fail("The container at %s is gone.", pos.toShortString());
-            return null;
-        }
-
-        Vec3 center = Vec3.atCenterOf(pos);
-        if (p.getEyePosition().distanceTo(center) > REACH) {
-            if (++travelAttempts > 3) fail("Can't reach %s.", pos.toShortString());
-            else pathfinder().travel(new Goal.Near(pos, 2));
-            return null;
-        }
-        travelAttempts = 0;
-
-        float[] rot = PlayerUtil.rotationsTo(center);
-        p.setYRot(rot[0]);
-        p.setXRot(rot[1]);
-        Vec3 toEyes = p.getEyePosition().subtract(center);
-        Direction face = Direction.getNearest(toEyes.x, toEyes.y, toEyes.z);
-        Vec3 hit = center.add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.5));
-        mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
-        p.swing(InteractionHand.MAIN_HAND);
-        openPos = pos;
-        openTicks = 0;
-        return null;
+        AbstractContainerMenu menu = containers.open(pos);
+        if (menu == null && containers.error() != null) fail(containers.error());
+        return menu;
     }
 
     private void closeMenu() {
-        if (mc.player.containerMenu != mc.player.inventoryMenu) mc.player.closeContainer();
-        openPos = null;
+        containers.close();
     }
 
     private void takeResult(AbstractContainerMenu menu) {
@@ -428,7 +368,7 @@ public class AutoSmelt extends Module {
         if (stack.isEmpty()) return;
         int before = stack.getCount();
         results.add(stack.getItem());
-        quickMove(menu, result);
+        InvUtil.quickMove(menu, result);
         smelted += before - result.getItem().getCount();
     }
 
@@ -438,7 +378,7 @@ public class AutoSmelt extends Module {
         for (Slot slot : menu.slots) {
             ItemStack stack = slot.getItem();
             if (burnNeeded <= 0) return;
-            if (!isPlayerSlot(slot) || !fuel.contains(stack.getItem())) continue;
+            if (!InvUtil.isPlayerSlot(slot) || !fuel.contains(stack.getItem())) continue;
             ItemStack current = target.getItem();
             if (!current.isEmpty() && !ItemStack.isSameItemSameComponents(stack, current)) continue;
             int perItem = stack.getBurnTime(RecipeType.SMELTING);
@@ -446,9 +386,9 @@ public class AutoSmelt extends Module {
             int amount = Math.min(Math.min((burnNeeded + perItem - 1) / perItem, stack.getCount()), space);
             if (amount <= 0) continue;
             // Carry the stack, drop one item at a time with right clicks, then put the rest back.
-            click(menu, slot.index, 0, ClickType.PICKUP);
-            for (int i = 0; i < amount; i++) click(menu, target.index, 1, ClickType.PICKUP);
-            click(menu, slot.index, 0, ClickType.PICKUP);
+            InvUtil.click(menu, slot.index, 0, ClickType.PICKUP);
+            for (int i = 0; i < amount; i++) InvUtil.click(menu, target.index, 1, ClickType.PICKUP);
+            InvUtil.click(menu, slot.index, 0, ClickType.PICKUP);
             burnNeeded -= amount * perItem;
             fuelBorrowed = Math.max(0, fuelBorrowed - amount);
         }
@@ -458,33 +398,7 @@ public class AutoSmelt extends Module {
         }
     }
 
-    private static void quickMove(AbstractContainerMenu menu, Slot slot) {
-        click(menu, slot.index, 0, ClickType.QUICK_MOVE);
-    }
-
-    private static void click(AbstractContainerMenu menu, int slot, int button, ClickType type) {
-        mc.gameMode.handleInventoryMouseClick(menu.containerId, slot, button, type, mc.player);
-    }
-
     // ---- helpers -------------------------------------------------------------
-
-    private static boolean isPlayerSlot(Slot slot) {
-        return slot.container == mc.player.getInventory();
-    }
-
-    private static int count(Set<Item> items) {
-        var inv = mc.player.getInventory();
-        int n = 0;
-        for (int i = 0; i < 36; i++) if (items.contains(inv.getItem(i).getItem())) n += inv.getItem(i).getCount();
-        return n;
-    }
-
-    private static int freeSlots() {
-        var inv = mc.player.getInventory();
-        int n = 0;
-        for (int i = 0; i < 36; i++) if (inv.getItem(i).isEmpty()) n++;
-        return n;
-    }
 
     /** Total burn time, in ticks, of the given fuels in the player's inventory. */
     private static int burnTime(Set<Item> fuel) {

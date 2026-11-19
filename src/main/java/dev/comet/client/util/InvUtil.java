@@ -3,7 +3,9 @@ package dev.comet.client.util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
@@ -95,5 +97,37 @@ public final class InvUtil {
             if (key != null && !id.isBlank()) BuiltInRegistries.ITEM.getOptional(key).ifPresent(items::add);
         }
         return items;
+    }
+
+    // ---- open container menus ----------------------------------------------
+
+    public static void click(AbstractContainerMenu menu, int slot, int button, ClickType type) {
+        mc().gameMode.handleInventoryMouseClick(menu.containerId, slot, button, type, mc().player);
+    }
+
+    /** Shift-clicks a slot of an open menu. */
+    public static void quickMove(AbstractContainerMenu menu, Slot slot) {
+        click(menu, slot.index, 0, ClickType.QUICK_MOVE);
+    }
+
+    /** Is this menu slot part of the player's own inventory (rather than the container's)? */
+    public static boolean isPlayerSlot(Slot slot) {
+        return slot.container == mc().player.getInventory();
+    }
+
+    /** Number of items of the given types in the main inventory and hotbar. */
+    public static int count(Set<Item> items) {
+        var inv = mc().player.getInventory();
+        int n = 0;
+        for (int i = 0; i < 36; i++) if (items.contains(inv.getItem(i).getItem())) n += inv.getItem(i).getCount();
+        return n;
+    }
+
+    /** Empty slots in the main inventory and hotbar. */
+    public static int freeSlots() {
+        var inv = mc().player.getInventory();
+        int n = 0;
+        for (int i = 0; i < 36; i++) if (inv.getItem(i).isEmpty()) n++;
+        return n;
     }
 }

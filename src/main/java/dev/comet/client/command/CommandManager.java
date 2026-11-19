@@ -32,6 +32,7 @@ public class CommandManager {
         commands.add(new GotoCommand());
         commands.add(new MineCommand());
         commands.add(new SmeltCommand());
+        commands.add(new TradeCommand());
         commands.sort(Comparator.comparing(Command::getName));
     }
 

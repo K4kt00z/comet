@@ -36,7 +36,7 @@ field that looks `public` there may still be private at compile time.
 | `event/` | `PacketEvent.Send` / `PacketEvent.Receive` (cancellable) |
 | `pathing/` | `PathFinder` (A* search), `Goal`, `PathNode`, `BlockScanner`; driven by the `Pathfinder` module |
 | `mixin/` | mixins and accessors, listed in `src/main/resources/comet.mixins.json` |
-| `util/` | `ChatUtil`, `InvUtil`, `PlayerUtil`, `RenderUtil`, `KeyUtil`, `TpsTracker` |
+| `util/` | `ChatUtil`, `InvUtil`, `PlayerUtil`, `RenderUtil`, `KeyUtil`, `TpsTracker`, `ContainerAccess` (walk to and open chests/villagers for errand modules) |
 
 All Java code is under `src/main/java/dev/comet/client/`.
 

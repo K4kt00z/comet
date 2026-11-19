@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.comet.client.CometClient;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.fml.loading.FMLPaths;
 
@@ -91,6 +92,23 @@ public final class WorldStore {
             }
         } catch (IOException e) {
             CometClient.LOG.error("Failed to write {}", file, e);
+        }
+    }
+
+    /** Block position as {@code "x y z"}, the format used in saved sections. */
+    public static String writePos(BlockPos pos) {
+        return pos.getX() + " " + pos.getY() + " " + pos.getZ();
+    }
+
+    /** Reads a position written by {@link #writePos}; null if missing or malformed. */
+    public static BlockPos readPos(JsonElement e) {
+        if (e == null || !e.isJsonPrimitive()) return null;
+        String[] parts = e.getAsString().trim().split("\\s+");
+        if (parts.length != 3) return null;
+        try {
+            return new BlockPos(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
+        } catch (NumberFormatException ex) {
+            return null;
         }
     }
 }
