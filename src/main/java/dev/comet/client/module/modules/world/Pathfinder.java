@@ -10,6 +10,7 @@ import dev.comet.client.pathing.PathNode;
 import dev.comet.client.setting.BoolSetting;
 import dev.comet.client.setting.ColorSetting;
 import dev.comet.client.setting.NumberSetting;
+import dev.comet.client.setting.StringSetting;
 import dev.comet.client.util.ChatUtil;
 import dev.comet.client.util.InvUtil;
 import dev.comet.client.util.PlayerUtil;
@@ -18,16 +19,22 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * Automatic travel in the style of Baritone: {@link PathFinder} plans a route to a
@@ -44,6 +51,10 @@ public class Pathfinder extends Module {
     private final BoolSetting breakBlocks = bool("Break Blocks", "Mine through blocks that are in the way.", false);
     private final BoolSetting bestTool = bool("Best Tool", "Switch to the fastest hotbar tool while mining.", true)
             .visibleWhen(() -> this.breakBlocks.get());
+    private final BoolSetting placeBlocks = bool("Place Blocks", "Place blocks to bridge gaps and pillar up.", false);
+    private final StringSetting blocks = string("Blocks", "Comma-separated item ids that may be placed.",
+            "dirt,cobblestone,cobbled_deepslate,netherrack,stone,andesite,diorite,granite,tuff,blackstone")
+            .visibleWhen(() -> this.placeBlocks.get());
     private final BoolSetting swim = bool("Swim", "Allow paths through water.", true);
     private final NumberSetting maxFall = number("Max Fall", "Highest drop onto solid ground; water landings ignore it.", 3, 1, 20, 1);
     private final NumberSetting nodesPerTick = number("Nodes Per Tick", "Search speed; higher finds paths sooner but costs FPS.", 4000, 500, 20000, 500);
@@ -53,6 +64,8 @@ public class Pathfinder extends Module {
             .visibleWhen(() -> this.render.get());
     private final ColorSetting breakColor = color("Break Color", "Colour of blocks that will be mined.", 0xFFFF5555)
             .visibleWhen(() -> this.render.get() && this.breakBlocks.get());
+    private final ColorSetting placeColor = color("Place Color", "Colour of blocks that will be placed.", 0xFF55FF7F)
+            .visibleWhen(() -> this.render.get() && this.placeBlocks.get());
 
     private Goal goal;
     private Entity followTarget;
@@ -139,7 +152,8 @@ public class Pathfinder extends Module {
             arrived();
             return;
         }
-        var options = new PathFinder.Options(sprint.get() ? SPRINT_TICKS : WALK_TICKS, breakBlocks.get(),
+        boolean canPlace = placeBlocks.get() && findBlock() != -1;
+        var options = new PathFinder.Options(sprint.get() ? SPRINT_TICKS : WALK_TICKS, breakBlocks.get(), canPlace,
                 maxFall.getInt(), swim.get(), maxNodes.getInt());
         finder = new PathFinder(mc.level, p, from, goal, options);
         pathLevel = mc.level;
@@ -206,8 +220,17 @@ public class Pathfinder extends Module {
         LocalPlayer p = mc.player;
         BlockPos feet = feet();
 
-        // Advance to the furthest upcoming node we're in (we can skip ahead when moving fast).
-        for (int j = Math.min(path.size() - 1, index + 4); j > index; j--) {
+        // Advance to the furthest upcoming node we're in (we can skip ahead when moving fast),
+        // but never past a block that still has to be placed: mid-pillar we're already inside
+        // the next node before its block exists.
+        int limit = Math.min(path.size() - 1, index + 4);
+        for (int j = index + 1; j <= limit; j++) {
+            if (placementPending(path.get(j))) {
+                limit = j - 1;
+                break;
+            }
+        }
+        for (int j = limit; j > index; j--) {
             if (path.get(j).is(feet)) {
                 index = j;
                 stuckTicks = 0;
@@ -227,7 +250,7 @@ public class Pathfinder extends Module {
             return;
         }
 
-        if (mine(target)) {
+        if (mine(target) || place(target, current)) {
             stuckTicks = 0;
             return;
         }
@@ -247,7 +270,11 @@ public class Pathfinder extends Module {
 
         mc.options.keyUp.setDown(forward);
         mc.options.keyJump.setDown(jump);
-        mc.options.keySprint.setDown(sprint.get() && forward && !p.isInWater() && straightAhead());
+        // Sneak onto freshly bridged blocks so momentum can't carry us off the edge.
+        boolean bridging = !vertical && (!target.toPlace().isEmpty()
+                || index + 2 < path.size() && !path.get(index + 2).toPlace().isEmpty());
+        mc.options.keyShift.setDown(bridging && !target.toPlace().isEmpty());
+        mc.options.keySprint.setDown(sprint.get() && forward && !p.isInWater() && !bridging && straightAhead());
     }
 
     /** True if the move after the current one keeps the same direction, so sprinting won't overshoot a turn. */
@@ -280,6 +307,107 @@ public class Pathfinder extends Module {
         return false;
     }
 
+    /**
+     * Places the next block {@code target} needs. For a pillar the block is where we stand,
+     * so we jump first and place once our feet have cleared it. False when nothing is left to place.
+     */
+    private boolean place(PathNode target, PathNode current) {
+        for (BlockPos pos : target.toPlace()) {
+            if (!mc.level.getBlockState(pos).canBeReplaced()) continue;
+            LocalPlayer p = mc.player;
+            releaseKeys();
+            mc.options.keyShift.setDown(true); // never open a chest or table we place against
+
+            if (p.getBoundingBox().intersects(new AABB(pos))) {
+                // Pillar: centre over the block, then jump to make room for it.
+                double dx = current.x + 0.5 - p.getX(), dz = current.z + 0.5 - p.getZ();
+                if (dx * dx + dz * dz > 0.04) {
+                    p.setYRot((float) Math.toDegrees(Math.atan2(dz, dx)) - 90f);
+                    mc.options.keyUp.setDown(true);
+                }
+                mc.options.keyJump.setDown(true);
+                return true;
+            }
+            if (!p.isShiftKeyDown()) return true; // wait a tick for the sneak to apply
+
+            int slot = blockInHotbar();
+            if (slot == -1) {
+                ChatUtil.error("Out of blocks to place, finding another way.");
+                resetPath();
+                return true;
+            }
+            Direction side = placeSide(pos);
+            if (side == null) {
+                resetPath(); // the support block is gone
+                return true;
+            }
+            if (previousSlot == -1) previousSlot = p.getInventory().selected;
+            InvUtil.selectHotbar(slot);
+
+            BlockPos against = pos.relative(side);
+            Direction face = side.getOpposite();
+            Vec3 hit = Vec3.atCenterOf(against).add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.5));
+            float[] rot = PlayerUtil.rotationsTo(hit);
+            p.setYRot(rot[0]);
+            p.setXRot(rot[1]);
+            if (mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, against, false)).consumesAction()) {
+                p.swing(InteractionHand.MAIN_HAND);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /** Direction from {@code pos} to the closest solid neighbour a block can be placed against, or null. */
+    private static Direction placeSide(BlockPos pos) {
+        Vec3 eyes = mc.player.getEyePosition();
+        Direction best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (Direction d : Direction.values()) {
+            BlockPos n = pos.relative(d);
+            BlockState s = mc.level.getBlockState(n);
+            if (s.canBeReplaced() || s.getCollisionShape(mc.level, n).isEmpty()) continue;
+            double dist = eyes.distanceToSqr(Vec3.atCenterOf(pos).add(Vec3.atLowerCornerOf(d.getNormal()).scale(0.5)));
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = d;
+            }
+        }
+        return best;
+    }
+
+    private static boolean placementPending(PathNode n) {
+        for (BlockPos pos : n.toPlace()) if (mc.level.getBlockState(pos).canBeReplaced()) return true;
+        return false;
+    }
+
+    /** Inventory index (0-35) of a placeable block from the {@code Blocks} list, or -1. */
+    private int findBlock() {
+        Set<String> allowed = new HashSet<>();
+        for (String id : blocks.get().toLowerCase(Locale.ROOT).split(",")) {
+            id = id.trim();
+            if (!id.isEmpty()) allowed.add(id.contains(":") ? id : "minecraft:" + id);
+        }
+        return InvUtil.find(s -> s.getItem() instanceof BlockItem
+                && allowed.contains(BuiltInRegistries.ITEM.getKey(s.getItem()).toString()), false);
+    }
+
+    /** Hotbar index holding a placeable block, moving one up from the main inventory if needed; -1 if none. */
+    private int blockInHotbar() {
+        int index = findBlock();
+        if (index < 9) return index;
+        var inv = mc.player.getInventory();
+        int target = 8;
+        for (int i = 0; i < 9; i++) {
+            if (inv.getItem(i).isEmpty()) {
+                target = i;
+                break;
+            }
+        }
+        InvUtil.swap(InvUtil.toMenuSlot(index), target);
+        return target;
+    }
+
     private boolean isMining() {
         if (path.isEmpty() || index + 1 >= path.size()) return false;
         for (BlockPos pos : path.get(index + 1).toBreak()) if (!mc.level.getBlockState(pos).isAir()) return true;
@@ -306,7 +434,7 @@ public class Pathfinder extends Module {
 
     /** Hands the movement keys back to the keyboard. */
     private static void releaseKeys() {
-        for (KeyMapping key : new KeyMapping[]{mc.options.keyUp, mc.options.keyJump, mc.options.keySprint}) {
+        for (KeyMapping key : new KeyMapping[]{mc.options.keyUp, mc.options.keyJump, mc.options.keySprint, mc.options.keyShift}) {
             InputConstants.Key k = key.getKey();
             key.setDown(k.getType() == InputConstants.Type.KEYSYM && k.getValue() != -1
                     && InputConstants.isKeyDown(mc.getWindow().getWindow(), k.getValue()));
@@ -328,6 +456,9 @@ public class Pathfinder extends Module {
             RenderUtil.line(new Vec3(a.x + 0.5, a.y + 0.1, a.z + 0.5), new Vec3(b.x + 0.5, b.y + 0.1, b.z + 0.5), pathColor.get());
             for (BlockPos pos : b.toBreak()) {
                 if (!mc.level.getBlockState(pos).isAir()) RenderUtil.boxOutline(new AABB(pos), breakColor.get());
+            }
+            for (BlockPos pos : b.toPlace()) {
+                if (mc.level.getBlockState(pos).canBeReplaced()) RenderUtil.boxOutline(new AABB(pos), placeColor.get());
             }
         }
         if (goalPos != null) RenderUtil.boxOutline(new AABB(goalPos), pathColor.get());

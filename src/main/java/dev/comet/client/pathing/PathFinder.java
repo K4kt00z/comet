@@ -22,7 +22,8 @@ import java.util.*;
  * The search runs in slices ({@link #step}) so it can be spread across client ticks
  * without freezing the game. Moves: walking (8 directions), stepping/jumping up one
  * block, dropping down, swimming, climbing ladders and vines, and optionally breaking
- * blocks that are in the way or digging straight down. When the goal is out of reach
+ * blocks that are in the way or digging straight down, and placing blocks to bridge
+ * gaps or pillar straight up. When the goal is out of reach
  * (unloaded chunks or the node limit), the node closest to the goal is returned as a
  * partial path so the caller can walk there and search again.
  */
@@ -34,7 +35,7 @@ public final class PathFinder {
      * @param maxFall   highest drop allowed onto solid ground
      * @param maxNodes  nodes to explore before settling for a partial path
      */
-    public record Options(double walkCost, boolean breakBlocks, int maxFall, boolean swim, int maxNodes) {}
+    public record Options(double walkCost, boolean breakBlocks, boolean placeBlocks, int maxFall, boolean swim, int maxNodes) {}
 
     private record Entry(PathNode node, double f) {}
 
@@ -45,6 +46,10 @@ public final class PathFinder {
     private static final double JUMP_COST = 3;
     private static final double FALL_COST = 1;
     private static final double CLIMB_COST = 5;
+    /** Penalty per placed block, so bridging is only used when it saves real time (blocks are finite). */
+    private static final double PLACE_COST = 20;
+    /** Sneaking while bridging is about a third of walking speed. */
+    private static final double SNEAK_FACTOR = 3.3;
     /** Overhead per broken block for aiming and the block-break cooldown. */
     private static final double BREAK_OVERHEAD = 6;
     /** How far down to scan for a landing spot (water landings ignore maxFall). */
@@ -135,8 +140,16 @@ public final class PathFinder {
             List<BlockPos> breaks = new ArrayList<>(2);
             double clearCost = clear(nx, y, nz, breaks, diagonal) + clear(nx, y + 1, nz, breaks, diagonal);
             if (clearCost < INF) {
-                if (supported(nx, y, nz)) add(n, nx, y, nz, walk * terrain(nx, y, nz) + clearCost, breaks);
-                else if (breaks.isEmpty()) fall(n, nx, y, nz, walk);
+                if (supported(nx, y, nz)) {
+                    add(n, nx, y, nz, walk * terrain(nx, y, nz) + clearCost, breaks);
+                } else {
+                    if (breaks.isEmpty()) fall(n, nx, y, nz, walk);
+                    // Bridge: place a floor block against the one we're standing on.
+                    if (!diagonal && options.placeBlocks() && floorWillExist(n) && replaceable(nx, y - 1, nz)) {
+                        add(n, nx, y, nz, options.walkCost() * SNEAK_FACTOR + PLACE_COST + clearCost, breaks,
+                                List.of(new BlockPos(nx, y - 1, nz)));
+                    }
+                }
             }
 
             // Jump up onto the block in front.
@@ -153,6 +166,15 @@ public final class PathFinder {
         }
         if ((climbable(x, y - 1, z) || water(x, y - 1, z)) && passable(x, y - 1, z) && supported(x, y - 1, z)) {
             add(n, x, y - 1, z, water(x, y - 1, z) ? options.walkCost() * 2 : CLIMB_COST, List.of());
+        }
+
+        // Pillar: jump and place a block under ourselves.
+        if (options.placeBlocks() && !water(x, y, z) && !climbable(x, y, z) && floorWillExist(n)) {
+            List<BlockPos> breaks = new ArrayList<>(1);
+            double clearCost = clear(x, y + 2, z, breaks, false);
+            if (clearCost < INF) {
+                add(n, x, y + 1, z, JUMP_COST + PLACE_COST + clearCost, breaks, List.of(new BlockPos(x, y, z)));
+            }
         }
 
         // Dig straight down.
@@ -176,6 +198,10 @@ public final class PathFinder {
     }
 
     private void add(PathNode parent, int x, int y, int z, double cost, List<BlockPos> breaks) {
+        add(parent, x, y, z, cost, breaks, List.of());
+    }
+
+    private void add(PathNode parent, int x, int y, int z, double cost, List<BlockPos> breaks, List<BlockPos> places) {
         if (y < level.getMinBuildHeight() || y >= level.getMaxBuildHeight()) return;
         PathNode n = node(x, y, z);
         if (n.closed) return;
@@ -185,6 +211,7 @@ public final class PathFinder {
         n.g = g;
         n.parent = parent;
         n.toBreak = breaks.isEmpty() ? List.of() : List.copyOf(breaks);
+        n.toPlace = places;
         open.add(new Entry(n, g + n.h));
     }
 
@@ -252,6 +279,23 @@ public final class PathFinder {
     /** Would the player stay at this position instead of falling? */
     private boolean supported(int x, int y, int z) {
         return solidFloor(x, y - 1, z) || water(x, y, z) || climbable(x, y, z);
+    }
+
+    /** Can a block be placed here? (air, plants, water, snow layers...) */
+    private boolean replaceable(int x, int y, int z) {
+        BlockState s = state(x, y, z);
+        return s.canBeReplaced() && !s.getFluidState().is(FluidTags.LAVA) && !dangerous(s);
+    }
+
+    /**
+     * Will the block under this node be solid by the time the player stands there? True
+     * for real floors and for floors this path places (bridges and pillars), so placed
+     * blocks can support the next placement.
+     */
+    private boolean floorWillExist(PathNode n) {
+        if (solidFloor(n.x, n.y - 1, n.z)) return true;
+        for (BlockPos p : n.toPlace) if (p.getX() == n.x && p.getY() == n.y - 1 && p.getZ() == n.z) return true;
+        return false;
     }
 
     /** Movement cost multiplier for the destination block. */

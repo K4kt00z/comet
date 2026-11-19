@@ -58,9 +58,11 @@ the game doesn't freeze) and walks it for you: it walks and sprints in eight
 directions, jumps up blocks, drops down ledges, swims and climbs ladders and vines,
 and avoids lava, fire, cactus and similar hazards. With **Break Blocks** on it also
 tunnels through or digs down, switching to the best hotbar tool, but never opens a
-hole that would let in water, lava or falling sand. Goals beyond the loaded chunks
-are reached in legs: it walks as close as it can, then plans again. It does not
-place blocks (no bridging or pillaring).
+hole that would let in water, lava or falling sand. With **Place Blocks** on it
+bridges across gaps (sneaking, so it can't slip off) and pillars straight up, using
+only the item ids in the **Blocks** setting (dirt, cobblestone, netherrack and other
+common stone by default); if it runs out mid-route it finds another way. Goals beyond
+the loaded chunks are reached in legs: it walks as close as it can, then plans again.
 
 ## Building
 

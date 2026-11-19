@@ -15,6 +15,8 @@ public final class PathNode {
     boolean closed;
     /** Blocks that must be broken before stepping from the parent into this node. */
     List<BlockPos> toBreak = List.of();
+    /** Blocks that must be placed (after breaking) before stepping into this node. */
+    List<BlockPos> toPlace = List.of();
 
     PathNode(int x, int y, int z) {
         this.x = x;
@@ -23,6 +25,8 @@ public final class PathNode {
     }
 
     public List<BlockPos> toBreak() { return toBreak; }
+
+    public List<BlockPos> toPlace() { return toPlace; }
 
     public BlockPos pos() { return new BlockPos(x, y, z); }
 
