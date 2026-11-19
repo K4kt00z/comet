@@ -3,6 +3,7 @@ package dev.comet.client;
 import dev.comet.client.command.CommandManager;
 import dev.comet.client.config.ConfigManager;
 import dev.comet.client.config.FriendManager;
+import dev.comet.client.config.WorldStore;
 import dev.comet.client.gui.HudRenderer;
 import dev.comet.client.module.ModuleManager;
 import net.neoforged.api.distmarker.Dist;
@@ -25,6 +26,7 @@ public class CometClient {
     private final ModuleManager modules = new ModuleManager();
     private final CommandManager commands = new CommandManager();
     private final FriendManager friends = new FriendManager();
+    private final WorldStore worlds = new WorldStore();
     private final ConfigManager config = new ConfigManager();
     private boolean loaded;
 
@@ -52,5 +54,6 @@ public class CometClient {
     public CommandManager commands() { return commands; }
     public FriendManager friends() { return friends; }
     public ConfigManager config() { return config; }
+    public WorldStore worlds() { return worlds; }
     public boolean isLoaded() { return loaded; }
 }
