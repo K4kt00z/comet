@@ -7,6 +7,11 @@ import dev.comet.client.setting.ColorSetting;
 import dev.comet.client.setting.EnumSetting;
 import dev.comet.client.util.RenderUtil;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
@@ -36,6 +41,18 @@ public class StorageESP extends Module {
         if (be instanceof ShulkerBoxBlockEntity) return shulkers.get() ? shulkerColor.get() : 0;
         if (be instanceof BarrelBlockEntity || be instanceof AbstractFurnaceBlockEntity || be instanceof HopperBlockEntity
                 || be instanceof DispenserBlockEntity) return others.get() ? otherColor.get() : 0;
+        return colorForModded(be.getBlockState().getBlock());
+    }
+
+    /**
+     * Fallback for modded containers whose block entity doesn't extend the vanilla class
+     * (e.g. Lootr barrels and shulkers): classify by block class, then by registry name.
+     */
+    private int colorForModded(Block block) {
+        String path = BuiltInRegistries.BLOCK.getKey(block).getPath();
+        if (block instanceof ShulkerBoxBlock || path.contains("shulker")) return shulkers.get() ? shulkerColor.get() : 0;
+        if (block instanceof BarrelBlock || path.contains("barrel")) return others.get() ? otherColor.get() : 0;
+        if (block instanceof ChestBlock || path.contains("chest")) return chests.get() ? chestColor.get() : 0;
         return 0;
     }
 
