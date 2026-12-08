@@ -26,7 +26,7 @@ Meteor project and contains none of its code or assets.
 | Combat | Kill Aura, Trigger Bot, Criticals, Velocity, Auto Totem, Auto Armor, Auto Log, Auto Dodge, Backtrack |
 | Movement | Sprint, Flight, Speed, Step, No Fall, Spider, Air Jump, Jesus, Safe Walk, Parkour, Auto Walk, Inventory Move, Blink, Fake Lag, Elytra Boost |
 | Player | Fast Place, Fast Break, Auto Tool, Auto Respawn, Auto Eat, Auto Fish, Chest Stealer, Middle Click Friend, Reach, Ghost Hand, Potion Spoof, Auto Trade, Auto Feed |
-| Render | Fullbright, ESP (box/filled/glow), Block ESP, Storage ESP, Tracers, XRay, Nametags, Zoom, No Render, Breadcrumbs, HUD, Click GUI |
+| Render | Fullbright, ESP (box/filled/glow), Block ESP, Storage ESP, Tracers, XRay (vanilla and modded ores), Nametags, Zoom, No Render, Breadcrumbs, HUD, Click GUI |
 | World | Timer, Nuker, Scaffold, Pathfinder, Auto Smelt, Villager Trader |
 | Misc | Auto Reconnect, Anti AFK, Name Spoof, Anti Packet, Packet Logger |
 
